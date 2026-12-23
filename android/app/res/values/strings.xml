@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Neon Survivor X1200</string>
+    <!-- ONE-LINE CONFIG: leave empty to play the bundled game offline
+         (solo). After publishing, put the published game URL here and
+         rebuild the APK — squadron online play then works in the app.
+         Example: https://neon-survivor.example.com/ -->
+    <string name="game_url"></string>
+</resources>

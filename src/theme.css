@@ -1,0 +1,258 @@
+@import "tailwindcss";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+  --font-display: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Safe-area helpers (standalone build; no plugin needed). */
+.pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.pt-safe { padding-top: env(safe-area-inset-top, 0px); }
+
+/* Neon Survivor X1200 — approved v1 UI direction:
+   dark navy, one cyan accent, gold only for rewards, red only for
+   threat, green for health. Clean shipped-game panels. */
+:root {
+  color-scheme: dark;
+  --bg: #070b14;
+  --surface: #0b1320;
+  --surface2: #0c1422;
+  --surface3: #101a29;
+  --text: #e8eef7;
+  --dim: #9fb2c8;
+  --dim2: #8fa5bd;
+  --border: #1e3049;
+  --border-soft: #16263c;
+  --accent: #22d3ee;
+  --accent-dark: #0d1d2b;
+  --gold: #fbbf24;
+  --danger: #fb7185;
+  --danger-bg: #2a1215;
+  --danger-border: #7f1d2d;
+  --green: #34d399;
+  --on-accent: #04222b;
+  --on-gold: #3a2703;
+  --radius: 16px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+html {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  overscroll-behavior: none;
+  overflow-x: hidden;
+  min-width: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Touch devices: no double-tap zoom delay on controls, and inputs at
+   16px+ so iOS Safari never auto-zooms the page on focus. */
+@media (pointer: coarse) {
+  button, [role="button"], select, summary, a {
+    touch-action: manipulation;
+  }
+  input, select, textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* Full-screen game surface: no scroll, zoom, callout or text selection
+   while a thumb is steering. */
+.game-wrap {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.kicker {
+  color: var(--accent);
+  font-size: clamp(10px, 2.6vw, 12px);
+  font-weight: 800;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.panel-soft {
+  background: var(--surface2);
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+}
+
+.hud-panel {
+  background: rgba(10, 18, 32, 0.88);
+  border: 1px solid #213850;
+  border-radius: 14px;
+}
+
+.pill {
+  background: var(--surface3);
+  border: 1px solid #22364d;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  border-radius: 14px;
+  border: 1px solid var(--accent);
+  box-shadow: 0 10px 30px rgba(34, 211, 238, 0.2);
+  min-height: 52px;
+}
+.btn-primary:active { transform: scale(0.98); }
+.btn-primary:disabled { opacity: 0.55; }
+
+.btn-dark {
+  background: var(--surface3);
+  color: var(--text);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  border-radius: 14px;
+  border: 1px solid #2b435f;
+  min-height: 52px;
+}
+.btn-dark:active { transform: scale(0.98); }
+.btn-dark:disabled { opacity: 0.55; }
+
+.btn-gold {
+  background: var(--gold);
+  color: var(--on-gold);
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  border-radius: 14px;
+  border: 1px solid var(--gold);
+  box-shadow: 0 10px 28px rgba(251, 191, 36, 0.25);
+  min-height: 52px;
+}
+.btn-gold:active { transform: scale(0.98); }
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  min-height: 48px;
+}
+.btn-ghost:active { transform: scale(0.98); }
+
+.input-dark {
+  background: #08101d;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: #fff;
+  min-height: 48px;
+}
+.input-dark::placeholder { color: #5f7694; }
+
+.transmission {
+  background: var(--accent-dark);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+}
+
+.threat-panel {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-radius: 20px;
+}
+
+/* Safe-area aware horizontal padding (notch in landscape). Bottom
+   pinned controls use pb-safe from the safe-area plugin instead. */
+.safe-x {
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+.safe-x-lg {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.75rem;
+  }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  img, svg, canvas { max-width: 100%; }
+}
+
+/* Short landscape screens (phones rotated): compress vertical rhythm
+   so menus and overlays keep their actions reachable. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .compact-y { padding-top: 0.5rem !important; padding-bottom: 0.5rem !important; }
+  .hide-short { display: none !important; }
+}
+
+canvas.game-canvas {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  display: block;
+}
+
+@keyframes banner-pop {
+  0% { transform: scale(0.7); opacity: 0; }
+  18% { transform: scale(1.06); opacity: 1; }
+  30% { transform: scale(1); }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.banner-pop { animation: banner-pop 2.2s ease forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .banner-pop { animation: none; }
+  .btn-primary:active, .btn-dark:active, .btn-gold:active, .btn-ghost:active {
+    transform: none;
+  }
+}
