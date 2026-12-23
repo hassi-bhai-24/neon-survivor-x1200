@@ -1,1 +1,35 @@
-{"author":"Hassaan Ahmed","dependencies":{"react":"^19.2.5","react-dom":"^19.2.5"},"description":"Neon Survivor X1200 — arena survival game. Endless, 120 Story missions, 313 Contract Ops. Solo or 4-player squadron.","devDependencies":{"@tailwindcss/vite":"^4.1.13","@types/react":"^19.2.14","@types/react-dom":"^19.2.3","@vitejs/plugin-react":"^5.0.0","tailwindcss":"^4.1.13","typescript":"^5.6.3","vite":"^7.0.0"},"engines":{"node":">=18"},"license":"MIT","name":"neon-survivor-x1200","scripts":{"build":"vite build","dev":"vite","preview":"vite preview","server":"node server/index.mjs","start":"npm run build && node server/index.mjs","typecheck":"tsc --noEmit"},"type":"module","version":"1.0.0"}
+{
+  "author": "Hassaan Ahmed",
+  "dependencies": {
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5"
+  },
+  "description": "Neon Survivor X1200 \u2014 arena survival game. Endless, 120 Story missions, 313 Contract Ops. Solo or 4-player squadron.",
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.13",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.0.0",
+    "tailwindcss": "^4.1.13",
+    "typescript": "^5.6.3",
+    "vite": "^7.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "name": "neon-survivor-x1200",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "preview": "vite preview",
+    "server": "node server/index.mjs",
+    "start": "npm run build && node server/index.mjs",
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/generate-icons.mjs",
+    "prebuild": "node scripts/generate-icons.mjs",
+    "predev": "node scripts/generate-icons.mjs"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

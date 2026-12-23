@@ -79,3 +79,5 @@ index.html    entry page
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+> Icons are generated from code (`scripts/generate-icons.mjs`, runs automatically before `dev`/`build`) so the repo contains no binary assets.
