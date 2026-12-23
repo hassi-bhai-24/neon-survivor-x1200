@@ -14,9 +14,62 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
     <title>Neon Survivor X1200</title>
+    <!-- Inline boot screen: paints instantly, before the JS bundle
+         downloads/parses, so the game never sits blank (web or APK).
+         main.tsx removes it the moment the game mounts. -->
+    <style>
+      html, body { background: #070b14; margin: 0; }
+      #boot-screen {
+        position: fixed; inset: 0; z-index: 9999;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 14px; background: #070b14; color: #e8eef7;
+        font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+        text-align: center; padding: 24px;
+      }
+      #boot-screen .boot-title { font-size: 26px; font-weight: 900; letter-spacing: 0.08em; }
+      #boot-screen .boot-title span { color: #22d3ee; }
+      #boot-screen .boot-sub { font-size: 14px; color: #9fb2c8; }
+      #boot-screen .boot-spinner {
+        width: 38px; height: 38px; border-radius: 50%;
+        border: 4px solid #1e3049; border-top-color: #22d3ee;
+        animation: boot-spin 0.8s linear infinite;
+      }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) {
+        #boot-screen .boot-spinner { animation: none; }
+      }
+      #boot-reload {
+        display: none; min-height: 52px; padding: 0 28px;
+        background: #22d3ee; color: #04222b; border: 0; border-radius: 14px;
+        font-size: 16px; font-weight: 900; cursor: pointer;
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-screen" role="status" aria-label="Loading Neon Survivor">
+      <div class="boot-title">NEON <span>SURVIVOR</span> X1200</div>
+      <div class="boot-spinner" aria-hidden="true"></div>
+      <div class="boot-sub" id="boot-sub">Loading…</div>
+      <button id="boot-reload" type="button">RELOAD GAME</button>
+    </div>
     <div id="root"></div>
+    <script>
+      // Watchdog: if the game bundle has not mounted in 15s (slow network,
+      // stale cache, script error), stop spinning forever and offer a
+      // one-tap reload instead of a dead blank screen.
+      (function () {
+        var reloadBtn = document.getElementById("boot-reload");
+        if (reloadBtn) {
+          reloadBtn.addEventListener("click", function () { window.location.reload(); });
+        }
+        window.setTimeout(function () {
+          if (window.__neonMounted) return;
+          var sub = document.getElementById("boot-sub");
+          if (sub) sub.textContent = "Taking long — check your connection, then reload.";
+          if (reloadBtn) reloadBtn.style.display = "block";
+        }, 15000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

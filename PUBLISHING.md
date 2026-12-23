@@ -42,7 +42,14 @@ JAVA_HOME=/path/to/jdk17 ANDROID_SDK_ROOT=/path/to/android-sdk ./build-apk.sh
 
 Produces `android/NeonSurvivorX1200.apk` (Android 7.0+, signed with a
 local debug key — fine for direct install; Play Store needs a release
-key). As built, the APK plays the **bundled game offline (solo)**.
+key). As built, the APK plays the **bundled game offline (solo)**. The
+wrapper serves the bundled files under a local
+`https://appassets.androidplatform.net/assets/...` origin inside the
+WebView (never `file://` — Chromium CORS-blocks ES modules there, which
+is what made v1.0 open blank). The signing keystore is kept at
+`android/signing/debug.keystore` (gitignored — back it up) so new builds
+install over old ones; the build fails if `dist/` is missing rather than
+shipping an APK with no game inside.
 
 **After publishing**, enable squadron inside the app with one line —
 set `game_url` in `android/app/res/values/strings.xml` to your published

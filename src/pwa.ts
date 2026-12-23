@@ -117,9 +117,32 @@ export function initPwa(): void {
   }
 
   // Offline shell: register the standalone build's service worker when it
-  // exists at the site root. In the Muse shell there is none — the fetch
-  // simply fails and solo play continues online, no error shown.
+  // exists at the site root. Two places must NOT register one:
+  //  - the Muse shell (no sw.js at its root; a stale worker could serve
+  //    a dead cached page), and
+  //  - the Android APK bundle (served locally under
+  //    appassets.androidplatform.net — files are already on-device, and a
+  //    service worker's fetches bypass the WebView asset loader).
+  const inAndroidBundle = window.location.hostname === "appassets.androidplatform.net";
+  const standaloneBuild = document.querySelector('link[rel="manifest"]') !== null;
   if ("serviceWorker" in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register("sw.js").catch(() => undefined);
+    if (standaloneBuild && !inAndroidBundle) {
+      navigator.serviceWorker.register("sw.js").catch(() => undefined);
+    } else {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => {
+          const here = window.location.pathname;
+          regs.forEach((reg) => {
+            try {
+              const scopePath = new URL(reg.scope).pathname;
+              if (here.startsWith(scopePath)) void reg.unregister().catch(() => undefined);
+            } catch {
+              /* unparseable scope — leave it alone */
+            }
+          });
+        })
+        .catch(() => undefined);
+    }
   }
 }
