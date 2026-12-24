@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Neon Survivor X1200</string>
-    <!-- ONE-LINE CONFIG: leave empty to play the bundled game offline
-         (solo). After publishing, put the published game URL here and
-         rebuild the APK — squadron online play then works in the app.
-         Example: https://neon-survivor.example.com/ -->
-    <string name="game_url"></string>
+    <!-- Published online game. The app starts on the bundled game
+         (solo, offline); tapping CREATE ROOM / JOIN opens this URL
+         inside the app so squadron uses the real room server — the
+         same rooms as the web link. If the game is ever republished
+         at a new URL, update this one line (and ONLINE_GAME_URL in
+         src/App.tsx) and rebuild the APK. -->
+    <string name="game_url">https://muse.ai/s/neon-survivor-x1200-pf75xizaspxmj/biDIwMnM99nOw4p7Eaw3B1lVneBJ8jOHP88JY0F4UA4</string>
 </resources>

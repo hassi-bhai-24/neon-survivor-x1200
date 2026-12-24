@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
+
 import { GameScreen, type RoomPlayerMeta, type RunResult } from "./GameScreen";
 import {
   ACHIEVEMENTS, COLORS, META_UPGRADES, NEONS, WEAPONS, biomeFor, briefingFor, loadSave,
@@ -29,6 +30,43 @@ function storeCreds(code: string, youId: string, token: string) {
     all[code] = { youId, token };
     localStorage.setItem(CREDS_KEY, JSON.stringify(all));
   } catch { /* ignore */ }
+}
+
+// APK bundled mode: the app serves this game from a local
+// appassets.androidplatform.net origin with no room server, so squadron
+// API calls there can only fail ("Network error"). Instead, CREATE ROOM /
+// JOIN hand off to the published online game inside the app's WebView
+// (native bridge when present), where the real room server lives — a room
+// made in the APK and a friend joining from the web link land in the same
+// room. Solo stays bundled and offline. The hash carries the intent
+// (#create / #join=CODE) so the online game finishes the tap for you.
+const ONLINE_GAME_URL =
+  "https://muse.ai/s/neon-survivor-x1200-pf75xizaspxmj/biDIwMnM99nOw4p7Eaw3B1lVneBJ8jOHP88JY0F4UA4";
+
+function inBundledApp(): boolean {
+  try {
+    return window.location.hostname === "appassets.androidplatform.net";
+  } catch {
+    return false;
+  }
+}
+
+/** In the APK, open the online game for squadron. Returns false on the web. */
+function openOnlineSquadron(intent: string): boolean {
+  if (!inBundledApp()) return false;
+  try {
+    const bridge = (window as unknown as {
+      NeonNative?: { openSquadron?: (intent: string) => void };
+    }).NeonNative;
+    if (typeof bridge?.openSquadron === "function") {
+      bridge.openSquadron(intent);
+    } else {
+      window.location.href = `${ONLINE_GAME_URL}#${intent}`;
+    }
+  } catch {
+    window.location.href = `${ONLINE_GAME_URL}#${intent}`;
+  }
+  return true;
 }
 
 const MODE_INFO: { id: Mode; name: string; tag: string; desc: string }[] = [
@@ -88,6 +126,14 @@ export function App() {
   );
 
   async function createRoom() {
+    // APK: no room server offline — open the online game, which
+    // auto-creates the room on arrival (#create).
+    if (openOnlineSquadron("create")) {
+      setSquadBusy(true);
+      setSquadError("");
+      window.setTimeout(() => setSquadBusy(false), 8000);
+      return;
+    }
     setSquadBusy(true);
     setSquadError("");
     try {
@@ -110,6 +156,13 @@ export function App() {
     const code = joinCode.trim().toUpperCase();
     if (code.length < 4) {
       setSquadError("Enter the 6-letter room code from your friend.");
+      return;
+    }
+    // APK: open the online game, which auto-joins this code (#join=CODE).
+    if (openOnlineSquadron(`join=${code}`)) {
+      setSquadBusy(true);
+      setSquadError("");
+      window.setTimeout(() => setSquadBusy(false), 8000);
       return;
     }
     setSquadBusy(true);
@@ -135,6 +188,64 @@ export function App() {
       setSquadBusy(false);
     }
   }
+
+  // Arriving from the APK squadron tap (#create / #join=CODE): finish the
+  // tap automatically. The hash is cleared first so a refresh never
+  // creates or joins twice. On the plain web link there is no hash and
+  // nothing happens.
+  const squadIntentDone = useRef(false);
+  useEffect(() => {
+    if (squadIntentDone.current || inBundledApp()) return;
+    let intent = "";
+    try {
+      intent = window.location.hash.replace(/^#/, "");
+      if (intent) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    } catch { /* ignore */ }
+    if (intent === "create") {
+      squadIntentDone.current = true;
+      void createRoom();
+    } else if (intent.startsWith("join=")) {
+      const code = intent.slice(5).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+      if (code.length >= 4) {
+        squadIntentDone.current = true;
+        setJoinCode(code);
+        // joinRoom reads joinCode state, so join directly with the code.
+        setSquadBusy(true);
+        setSquadError("");
+        void (async () => {
+          try {
+            const creds = loadCreds(code);
+            const res = await api.joinRoom({
+              ...profile(), code,
+              ...(creds ? { reclaimId: creds.youId, reclaimToken: creds.token } : {}),
+            });
+            if (!res.ok) {
+              setSquadError(res.error ?? "Could not join room.");
+              document.getElementById("squadron-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+              return;
+            }
+            sfx("click");
+            setMode(res.mode);
+            setStage(res.stage);
+            storeCreds(res.code, res.youId, res.token);
+            setScreen({ name: "lobby", code: res.code, isHost: res.hostId === res.youId, youId: res.youId, token: res.token });
+          } catch {
+            setSquadError("Network error — try again.");
+          } finally {
+            setSquadBusy(false);
+          }
+        })();
+      }
+    } else if (intent === "squadron") {
+      squadIntentDone.current = true;
+      window.setTimeout(() => {
+        document.getElementById("squadron-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 300);
+    }
+    // Mount-only: createRoom/profile capture the initial save, which is
+    // exactly the profile the arriving player should join with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleRunEnd = useCallback(
     (r: RunResult) => {
@@ -163,7 +274,7 @@ export function App() {
 
   if (screen.name === "game") {
     return (
-      <div className="h-dvh w-full">
+      <div className="h-dvh w-full max-w-full overflow-hidden">
         <GameScreen
           key={screen.nonce}
           kind={screen.kind}
@@ -222,29 +333,29 @@ export function App() {
   };
 
   return (
-    <div className="min-h-dvh bg-[var(--bg)]">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[var(--bg)]">
       {/* Top bar */}
       <header
         className="sticky top-0 z-30 border-b border-[#1b2a3d] bg-[#0a101b]/95 backdrop-blur"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        <div className="safe-x-lg mx-auto flex w-full max-w-[1400px] flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5">
-          <div className="text-sm font-extrabold tracking-[0.22em] text-white sm:text-[15px]">
+        <div className="safe-x-lg mx-auto flex w-full min-w-0 max-w-[1400px] flex-col items-stretch gap-2 py-2.5 min-[640px]:flex-row min-[640px]:items-center min-[640px]:justify-between min-[640px]:gap-x-3">
+          <div className="min-w-0 shrink-0 whitespace-nowrap text-sm font-extrabold tracking-[0.18em] text-white sm:text-[15px] sm:tracking-[0.22em]">
             NEON <span className="text-[var(--accent)]">SURVIVOR</span>{" "}
             <span className="text-[var(--dim)]">X1200</span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="pill text-[var(--gold)]">● {save.gold.toLocaleString()} Gold</span>
-            <span className="pill hidden text-[var(--accent)] min-[480px]:inline-block">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 min-[640px]:flex-nowrap min-[640px]:justify-end min-[640px]:gap-2">
+            <span className="pill min-w-0 flex-[1.1] whitespace-nowrap px-1 text-center text-[var(--gold)] min-[640px]:flex-none">● {save.gold.toLocaleString()} Gold</span>
+            <span className="pill hidden whitespace-nowrap text-[var(--accent)] min-[720px]:inline-block">
               ◆ Best {save.bestScore.toLocaleString()}
             </span>
-            <span className="pill hidden text-[var(--dim)] md:inline-block">
+            <span className="pill hidden whitespace-nowrap text-[var(--dim)] lg:inline-block">
               Kills {save.totalKills.toLocaleString()}
             </span>
             <InstallButton />
             <button
               type="button"
-              className="pill min-h-11 text-[var(--text)]"
+              className="pill min-h-11 min-w-0 flex-1 whitespace-nowrap px-1 text-center text-[var(--text)] min-[640px]:flex-none"
               aria-label="Open settings"
               onClick={() => { sfx("click"); goTab("meta"); }}
             >
@@ -254,7 +365,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="safe-x-lg relative mx-auto w-full max-w-[1400px] pb-32 min-[640px]:pb-16">
+      <main className="safe-x-lg relative mx-auto w-full min-w-0 max-w-[1400px] pb-44 min-[640px]:pb-16">
         {/* Decorative planet, top-right like the mockup */}
         <div
           aria-hidden
@@ -262,7 +373,7 @@ export function App() {
         />
 
         {/* Hero: title / play / modes left, ship showcase right */}
-        <section className="relative grid gap-4 pt-4 sm:gap-6 sm:pt-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-10 xl:pt-14">
+        <section className="relative grid grid-cols-1 gap-4 pt-4 sm:gap-6 sm:pt-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-10 xl:pt-14">
           <div className="min-w-0">
             <h1 className="text-[clamp(2.1rem,11vmin,4.75rem)] font-black leading-[0.95] tracking-tight text-white sm:mt-3">
               NEON
@@ -273,10 +384,10 @@ export function App() {
               Just move — drag, mouse, or WASD. Auto-fire all around you.
             </p>
 
-            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-8 sm:gap-3">
+            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-8 sm:gap-3 [&>*]:min-w-0">
               <button
                 type="button"
-                className="btn-primary px-4 py-3.5 text-left text-base sm:px-6 sm:py-4 sm:text-lg"
+                className="btn-primary min-w-0 px-3 py-3.5 text-left text-[15px] leading-tight sm:px-6 sm:py-4 sm:text-lg"
                 onClick={() => {
                   sfx("click");
                   setScreen({ name: "game", kind: "solo", code: null, players: [], nonce: Date.now(), youId: save.playerId, token: "" });
@@ -289,7 +400,7 @@ export function App() {
               </button>
               <button
                 type="button"
-                className="btn-dark px-4 py-3.5 text-left text-base sm:px-6 sm:py-4 sm:text-lg"
+                className="btn-dark min-w-0 px-3 py-3.5 text-left text-[15px] leading-tight sm:px-6 sm:py-4 sm:text-lg"
                 aria-label="Squadron — go to create or join a room"
                 onClick={() => {
                   sfx("click");
@@ -311,19 +422,19 @@ export function App() {
                   type="button"
                   aria-label={`Mode ${m.name}`}
                   aria-pressed={mode === m.id}
-                  className="panel-soft min-h-[72px] p-3 text-left sm:min-h-[104px] sm:p-4"
+                  className="panel-soft min-h-[72px] min-w-0 p-2.5 text-left sm:min-h-[104px] sm:p-4"
                   style={mode === m.id ? { borderColor: "#22d3ee", background: "#0d1d2b" } : undefined}
                   onClick={() => { sfx("click"); setMode(m.id); setStage(1); }}
                 >
                   <div className="text-[9px] font-extrabold tracking-[0.08em] text-[var(--gold)] sm:text-[11px] sm:tracking-[0.14em]">{m.tag}</div>
-                  <div className="mt-1 text-[13px] font-extrabold leading-tight tracking-wide text-white sm:text-[15px]">{m.name}</div>
+                  <div className="mt-1 text-[12px] font-extrabold leading-tight text-white min-[400px]:text-[13px] min-[400px]:tracking-wide sm:text-[15px]">{m.name}</div>
                   <p className="mt-1 hidden text-xs leading-relaxed text-[var(--dim2)] min-[560px]:block">{m.desc}</p>
                 </button>
               ))}
             </div>
 
             {mode !== "endless" ? (
-              <div className="panel mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 p-3 sm:mt-3 sm:gap-x-4 sm:gap-y-3 sm:p-4">
+              <div className="panel mt-2.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 p-3 sm:mt-3 sm:gap-x-4 sm:gap-y-3 sm:p-4">
                 <span className="text-sm font-extrabold tracking-wide text-white">
                   {mode === "story" ? "MISSION" : "LEVEL"} {clampedStage}
                   <span className="text-[var(--dim)]"> / {mode === "story" ? 120 : 313}</span>
@@ -340,7 +451,7 @@ export function App() {
                   <input
                     type="number"
                     aria-label={mode === "story" ? "Story mission number" : "Contract level number"}
-                    className="input-dark w-20 px-2 text-center text-base font-bold"
+                    className="input-dark w-16 min-w-0 px-2 text-center text-base font-bold sm:w-20"
                     min={1} max={313}
                     value={clampedStage}
                     onChange={(e) => setStage(Math.max(1, Math.min(maxStage, Number(e.target.value) || 1)))}
@@ -365,8 +476,8 @@ export function App() {
           </div>
 
           {/* Ship showcase + squadron */}
-          <div className="grid min-w-0 content-start gap-4">
-            <section className="panel p-4 text-center sm:p-6" aria-label="Your neon">
+          <div className="grid w-full min-w-0 grid-cols-1 content-start gap-4">
+            <section className="panel min-w-0 max-w-full overflow-hidden p-4 text-center sm:p-6" aria-label="Your neon">
               <div style={{ filter: `drop-shadow(0 0 34px ${save.color}66)` }}>
                 <ShipPreview neon={selectedNeon.id} color={save.color} className="mx-auto h-24 w-full max-w-[340px] sm:h-44" />
               </div>
@@ -377,7 +488,7 @@ export function App() {
                 {selectedNeon.price === 0 ? "Default neon" : "Unlocked neon"} · fires{" "}
                 {selectedNeon.volley} at once · {selectedWeapon.name}
               </p>
-              <div className="mt-4 grid grid-cols-3 gap-2">
+              <div className="mt-4 grid grid-cols-3 gap-2 [&>*]:min-w-0">
                 {[
                   ["HULL", String(selectedNeon.hp)],
                   ["SPEED", speedLabel(selectedNeon.speed)],
@@ -394,7 +505,7 @@ export function App() {
                 Pilot name
                 <input
                   aria-label="Pilot name"
-                  className="input-dark mt-1.5 w-full px-3 text-base font-bold"
+                  className="input-dark mt-1.5 w-full min-w-0 max-w-full px-3 text-base font-bold"
                   maxLength={20}
                   value={save.name}
                   onChange={(e) => update((s) => ({ ...s, name: e.target.value }))}
@@ -403,18 +514,18 @@ export function App() {
 
               <div className="mt-4">
                 <div className="text-sm text-[var(--dim)]">Neon colour</div>
-                <div className="mt-1 flex flex-wrap items-center justify-center">
+                <div className="mx-auto mt-1 grid w-full max-w-[340px] grid-cols-7 items-center justify-items-center">
                   {COLORS.map((c) => (
                     <button
                       key={c}
                       type="button"
                       aria-label={`Choose colour ${c}`}
                       aria-pressed={save.color === c}
-                      className="grid h-11 w-11 place-items-center rounded-full"
+                      className="grid aspect-square max-h-11 w-full min-w-0 place-items-center rounded-full"
                       onClick={() => { sfx("click"); update((s) => ({ ...s, color: c })); }}
                     >
                       <span
-                        className="block h-7 w-7 rounded-full border-2"
+                        className="block h-6 w-6 rounded-full border-2 min-[400px]:h-7 min-[400px]:w-7"
                         style={{
                           background: c,
                           borderColor: save.color === c ? "#ffffff" : "rgba(255,255,255,0.2)",
@@ -426,7 +537,7 @@ export function App() {
                   <input
                     type="color"
                     aria-label="Custom neon colour"
-                    className="h-11 w-11 cursor-pointer appearance-none overflow-hidden rounded-full border-2 border-white/20 bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
+                    className="h-6 min-h-0 w-6 min-w-0 cursor-pointer appearance-none overflow-hidden rounded-full border-2 border-white/20 bg-transparent p-0 min-[400px]:h-7 min-[400px]:w-7 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
                     value={save.color}
                     onChange={(e) => update((s) => ({ ...s, color: e.target.value }))}
                   />
@@ -434,23 +545,24 @@ export function App() {
               </div>
             </section>
 
-            <section id="squadron-panel" className="panel scroll-mt-24 p-4 sm:p-5" aria-label="Squadron room">
+            <section id="squadron-panel" className="panel min-w-0 max-w-full scroll-mb-36 scroll-mt-24 overflow-hidden p-4 sm:p-5" aria-label="Squadron room">
               <h2 className="text-lg font-black tracking-wide text-white">SQUADRON</h2>
               <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
                 Up to 4 friends. Create a room, share the code.
+                {inBundledApp() && " In the app, squadron opens the online game — needs internet. Solo works offline."}
               </p>
               <button
                 type="button"
-                className="btn-dark mt-4 w-full px-5 py-3.5 text-base"
+                className="btn-dark mt-4 w-full min-w-0 max-w-full px-3 py-3.5 text-[15px] leading-tight sm:px-5 sm:text-base"
                 disabled={squadBusy}
                 onClick={() => void createRoom()}
               >
                 {squadBusy ? "CREATING…" : "＋ CREATE ROOM"}
               </button>
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
                 <input
                   aria-label="Room code to join"
-                  className="input-dark min-w-0 flex-1 px-3 text-center text-lg font-extrabold uppercase tracking-[0.3em]"
+                  className="input-dark w-full min-w-0 max-w-full px-2 text-center text-lg font-extrabold uppercase tracking-[0.2em] sm:px-3 sm:tracking-[0.3em]"
                   maxLength={8}
                   placeholder="CODE"
                   value={joinCode}
@@ -458,7 +570,7 @@ export function App() {
                 />
                 <button
                   type="button"
-                  className="btn-primary shrink-0 px-6 text-base"
+                  className="btn-primary min-w-0 px-4 text-base sm:px-6"
                   disabled={squadBusy}
                   onClick={() => void joinRoom()}
                 >
@@ -474,7 +586,7 @@ export function App() {
 
         {/* Short command only — no big explanations, any mode. */}
         {briefing ? (
-          <section className="panel relative mt-4 p-4 sm:mt-6 sm:p-6" aria-label={mode === "story" ? "Mission command" : "Operation command"}>
+          <section className="panel relative mt-4 min-w-0 max-w-full p-4 sm:mt-6 sm:p-6" aria-label={mode === "story" ? "Mission command" : "Operation command"}>
             <p className="kicker">{briefing.kicker}</p>
             <h2 className="mt-2 text-[clamp(1.35rem,5vmin,2.2rem)] font-black leading-tight text-white">{briefing.title}</h2>
             <p className="mt-2 text-[15px] font-bold leading-relaxed text-[#d7e3f2]">{briefing.command}</p>
@@ -482,13 +594,13 @@ export function App() {
               <span className="pill text-white">Destroy {quotaFor(mode, clampedStage).toLocaleString()}</span>
               <span className="pill text-[var(--dim)]">{biome.name}</span>
               <span className="pill text-[var(--gold)]">
-                Gold +{40 + clampedStage * 4}{mode === "contract" ? " × threat" : ""}
+                Gold +{(200 + clampedStage * 20).toLocaleString()}{mode === "contract" ? " × threat" : ""}
               </span>
               {mode === "contract" && <span className="pill text-[var(--danger)]">Threat HIGH+</span>}
             </div>
           </section>
         ) : (
-          <section className="panel relative mt-4 p-4 sm:mt-6 sm:p-6" aria-label="Endless command">
+          <section className="panel relative mt-4 min-w-0 max-w-full p-4 sm:mt-6 sm:p-6" aria-label="Endless command">
             <p className="kicker">Endless</p>
             <h2 className="mt-2 text-2xl font-black text-white">Survive. Earn. Upgrade.</h2>
             <p className="mt-2 text-sm leading-relaxed text-[var(--dim)]">
@@ -500,7 +612,7 @@ export function App() {
         {/* Bottom nav / tabs */}
         <nav
           ref={tabsRef}
-          className="relative mt-8 grid scroll-mt-24 grid-cols-2 gap-2 min-[640px]:grid-cols-4"
+          className="relative mt-8 grid scroll-mb-36 scroll-mt-24 grid-cols-2 gap-2 min-[640px]:grid-cols-4 [&>*]:min-w-0"
           aria-label="Hangar sections"
         >
           {(
@@ -515,7 +627,7 @@ export function App() {
               key={id}
               type="button"
               aria-pressed={tab === id}
-              className="panel min-h-12 px-3 py-3 text-sm font-extrabold text-[#c6d4e6]"
+              className="panel min-h-12 min-w-0 px-2 py-3 text-sm font-extrabold leading-tight text-[#c6d4e6] sm:px-3"
               style={tab === id ? { borderColor: "#22d3ee", background: "#0d1d2b", color: "#ffffff" } : undefined}
               onClick={() => { sfx("click"); setTab(id); }}
             >
@@ -525,14 +637,14 @@ export function App() {
         </nav>
 
         {tab === "hangar" && (
-          <section className="relative mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Neon ships">
+          <section className="relative mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0" aria-label="Neon ships">
             {NEONS.map((n) => {
               const owned = save.unlockedNeons.includes(n.id);
               const equipped = save.neon === n.id;
               return (
                 <article
                   key={n.id}
-                  className="panel flex flex-col p-4"
+                  className="panel flex min-w-0 flex-col p-4"
                   style={equipped ? { borderColor: "#22d3ee", background: "#0d1d2b" } : undefined}
                 >
                   <ShipPreview neon={n.id} color={equipped ? save.color : "#7dd3fc"} className="h-24 w-full" />
@@ -565,8 +677,13 @@ export function App() {
                         update((s) => ({ ...s, gold: s.gold - n.price, unlockedNeons: [...s.unlockedNeons, n.id], neon: n.id }));
                       }}
                     >
-                      BUY · ● {n.price} gold
+                      BUY · ● {n.price.toLocaleString()} gold
                     </button>
+                  )}
+                  {!owned && save.gold < n.price && (
+                    <p className="mt-1.5 text-center text-xs font-bold text-[var(--dim2)]">
+                      Need ● {(n.price - save.gold).toLocaleString()} more gold
+                    </p>
                   )}
                 </article>
               );
@@ -575,14 +692,14 @@ export function App() {
         )}
 
         {tab === "weapons" && (
-          <section className="relative mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-label="Weapons">
+          <section className="relative mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 [&>*]:min-w-0" aria-label="Weapons">
             {WEAPONS.map((w) => {
               const owned = save.unlockedWeapons.includes(w.id);
               const equipped = save.weapon === w.id;
               return (
                 <article
                   key={w.id}
-                  className="panel flex flex-col p-4"
+                  className="panel flex min-w-0 flex-col p-4"
                   style={equipped ? { borderColor: "#22d3ee", background: "#0d1d2b" } : undefined}
                 >
                   <div className="flex items-center gap-2">
@@ -616,8 +733,13 @@ export function App() {
                         update((s) => ({ ...s, gold: s.gold - w.price, unlockedWeapons: [...s.unlockedWeapons, w.id], weapon: w.id }));
                       }}
                     >
-                      BUY · ● {w.price} gold
+                      BUY · ● {w.price.toLocaleString()} gold
                     </button>
+                  )}
+                  {!owned && save.gold < w.price && (
+                    <p className="mt-1.5 text-center text-xs font-bold text-[var(--dim2)]">
+                      Need ● {(w.price - save.gold).toLocaleString()} more gold
+                    </p>
                   )}
                 </article>
               );
@@ -626,13 +748,13 @@ export function App() {
         )}
 
         {tab === "meta" && (
-          <section className="relative mt-4 grid gap-3 lg:grid-cols-2" aria-label="Permanent upgrades and settings">
+          <section className="relative mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2 [&>*]:min-w-0" aria-label="Permanent upgrades and settings">
             {META_UPGRADES.map((m) => {
               const lvl = save.meta[m.id];
-              const price = Math.round(m.basePrice * (1 + lvl * 0.9));
+              const price = Math.round((m.basePrice * (1 + lvl * 1.6)) / 100) * 100;
               const maxed = lvl >= m.max;
               return (
-                <div key={m.id} className="panel flex items-center gap-3 p-4 sm:p-5">
+                <div key={m.id} className="panel flex min-w-0 items-center gap-3 p-4 sm:p-5">
                   <div className="min-w-0 flex-1">
                     <div className="font-black text-white">
                       {m.name} <span className="text-[var(--accent)]">Lv {lvl}/{m.max}</span>
@@ -658,7 +780,7 @@ export function App() {
                       update((s) => ({ ...s, gold: s.gold - price, meta: { ...s.meta, [m.id]: s.meta[m.id] + 1 } as Record<MetaId, number> }));
                     }}
                   >
-                    {maxed ? "MAX" : `● ${price}`}
+                    {maxed ? "MAX" : `● ${price.toLocaleString()}`}
                   </button>
                 </div>
               );
@@ -666,7 +788,7 @@ export function App() {
 
             <div className="panel p-4 sm:p-5 lg:col-span-2">
               <h3 className="font-black tracking-wide text-white">SETTINGS</h3>
-              <div className="mt-2 grid gap-x-8 sm:grid-cols-2">
+              <div className="mt-2 grid grid-cols-1 gap-x-8 sm:grid-cols-2 [&>*]:min-w-0">
                 <Toggle label="Music" value={save.music} onChange={(v) => update((s) => ({ ...s, music: v }))} />
                 <Toggle label="Sound effects" value={save.sfx} onChange={(v) => update((s) => ({ ...s, sfx: v }))} />
                 <Toggle label="Screen shake" value={save.shake} onChange={(v) => update((s) => ({ ...s, shake: v }))} />
@@ -674,7 +796,7 @@ export function App() {
                   <span className="text-[var(--dim)]">Graphics</span>
                   <select
                     aria-label="Graphics quality"
-                    className="input-dark px-3 text-base font-bold"
+                    className="input-dark min-w-0 max-w-[55%] px-2 text-base font-bold sm:px-3"
                     value={save.quality}
                     onChange={(e) => update((s) => ({ ...s, quality: e.target.value as Save["quality"] }))}
                   >
@@ -689,7 +811,7 @@ export function App() {
         )}
 
         {tab === "records" && (
-          <section className="relative mt-4 grid gap-3 lg:grid-cols-2" aria-label="Records, achievements and codex">
+          <section className="relative mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2 [&>*]:min-w-0" aria-label="Records, achievements and codex">
             <div className="panel p-4 sm:p-5">
               <h3 className="font-black tracking-wide text-white">🏆 TOP RUNS</h3>
               {save.runs.length === 0 ? (
@@ -709,7 +831,7 @@ export function App() {
             </div>
             <div className="panel p-4 sm:p-5">
               <h3 className="font-black tracking-wide text-white">ACHIEVEMENTS</h3>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 [&>*]:min-w-0">
                 {ACHIEVEMENTS.map((a) => {
                   const done = a.test(save);
                   return (
@@ -730,13 +852,13 @@ export function App() {
             </div>
             <div className="panel p-4 sm:p-5 lg:col-span-2">
               <h3 className="font-black tracking-wide text-white">📖 CODEX — HOSTILES</h3>
-              <ul className="mt-3 grid gap-x-8 gap-y-2 text-sm leading-relaxed text-[var(--dim)] md:grid-cols-2">
+              <ul className="mt-3 grid grid-cols-1 gap-x-8 gap-y-2 text-sm leading-relaxed text-[var(--dim)] md:grid-cols-2 [&>*]:min-w-0">
                 <li><b className="text-[var(--danger)]">Chaser / Dart / Orbiter / Spitter</b> — <b className="text-white">1 hit</b>.</li>
                 <li><b className="text-[var(--danger)]">Brute</b> — <b className="text-white">10×</b> hits.</li>
                 <li><b className="text-[var(--gold)]">Elite</b> — <b className="text-white">25×</b> (elite Brute <b className="text-white">40×</b>).</li>
                 <li><b className="text-[var(--danger)]">Boss</b> — <b className="text-white">70×</b>, biggest <b className="text-white">101×</b>.</li>
               </ul>
-              <p className="mt-3 text-sm text-[var(--dim)]">Just move. Auto-fire. Collect XP, tap UPGRADE READY.</p>
+              <p className="mt-3 text-sm text-[var(--dim)]">Just move. Auto-fire. Buy upgrades with score anytime — from 1,000.</p>
             </div>
           </section>
         )}
@@ -747,12 +869,12 @@ export function App() {
       </main>
 
       {/* Phones: Play stays under the thumb, wherever you've scrolled. */}
-      <div className="safe-x fixed inset-x-0 bottom-0 z-40 border-t border-[#1b2a3d] bg-[#0a101b]/95 pb-safe backdrop-blur min-[640px]:hidden">
-        <div className="grid grid-cols-[1.4fr_1fr] gap-2.5 py-2.5">
+      <div className="sticky-play safe-x fixed inset-x-0 bottom-0 z-40 max-w-full border-t border-[#1b2a3d] bg-[#0a101b]/95 pb-safe backdrop-blur min-[640px]:hidden">
+        <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-2.5 py-2.5 [&>*]:min-w-0">
           <button
             type="button"
             aria-label="Play solo now"
-            className="btn-primary px-4 py-3.5 text-base"
+            className="btn-primary min-w-0 px-2 py-3.5 text-[15px] leading-tight"
             onClick={() => {
               sfx("click");
               setScreen({ name: "game", kind: "solo", code: null, players: [], nonce: Date.now(), youId: save.playerId, token: "" });
@@ -763,7 +885,7 @@ export function App() {
           <button
             type="button"
             aria-label="Squadron room"
-            className="btn-dark px-4 py-3.5 text-base"
+            className="btn-dark min-w-0 px-2 py-3.5 text-[15px] leading-tight"
             onClick={() => {
               sfx("click");
               document.getElementById("squadron-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -784,10 +906,10 @@ function InstallButton() {
   useEffect(() => onInstallAvailabilityChange(() => setTick((t) => t + 1)), []);
   if (isInstalledApp()) return null;
   return (
-    <span className="relative inline-flex">
+    <span className="relative inline-flex min-w-0 flex-[1.35] min-[640px]:flex-none">
       <button
         type="button"
-        className="pill min-h-11 font-extrabold text-[var(--accent)]"
+        className="pill min-h-11 w-full min-w-0 whitespace-nowrap px-1 text-center text-[11px] font-extrabold text-[var(--accent)] min-[400px]:text-[12.5px]"
         style={{ borderColor: "rgba(34,211,238,0.55)" }}
         aria-label="Install Neon Survivor as an app"
         onClick={() => {
@@ -797,7 +919,7 @@ function InstallButton() {
           });
         }}
       >
-        ⬇ INSTALL APP
+        <span className="hidden min-[360px]:inline">⬇ </span>INSTALL APP
       </button>
       {hint && (
         <span
@@ -964,12 +1086,12 @@ function Lobby({
   const briefing = roomMode !== "endless" ? briefingFor(roomMode, roomStage) : null;
 
   return (
-    <div className="min-h-dvh bg-[var(--bg)]">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[var(--bg)]">
       <header
         className="border-b border-[#1b2a3d] bg-[#0a101b]"
         style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        <div className="safe-x-lg mx-auto flex w-full max-w-[1100px] flex-wrap items-center justify-between gap-2 py-3">
+        <div className="safe-x-lg mx-auto flex w-full min-w-0 max-w-[1100px] flex-wrap items-center justify-between gap-2 py-3 [&>*]:min-w-0">
           <div className="text-sm font-extrabold tracking-[0.22em] text-white">
             NEON <span className="text-[var(--accent)]">SURVIVOR</span>{" "}
             <span className="text-[var(--dim)]">X1200</span>
@@ -978,7 +1100,7 @@ function Lobby({
         </div>
       </header>
 
-      <main className="safe-x-lg mx-auto grid w-full max-w-[1100px] gap-4 pb-16 pt-4 sm:pt-6 lg:grid-cols-2 lg:pt-10">
+      <main className="safe-x-lg mx-auto grid w-full min-w-0 max-w-[1100px] grid-cols-1 gap-4 pb-16 pt-4 sm:pt-6 lg:grid-cols-2 lg:pt-10 [&>*]:min-w-0">
         <section aria-label="Room code and pilots">
           <p className="kicker">Squadron lobby</p>
           <h1 className="mt-2 text-[clamp(1.6rem,6vmin,2.6rem)] font-black leading-tight text-white">
@@ -1028,7 +1150,7 @@ function Lobby({
           {isHost ? (
             <button
               type="button"
-              className="btn-primary mt-5 w-full px-5 py-4 text-lg"
+              className="btn-primary mt-5 w-full min-w-0 px-3 py-4 text-base leading-tight sm:px-5 sm:text-lg"
               disabled={starting || status !== "lobby"}
               onClick={() => void start()}
             >

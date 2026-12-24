@@ -51,10 +51,15 @@ is what made v1.0 open blank). The signing keystore is kept at
 install over old ones; the build fails if `dist/` is missing rather than
 shipping an APK with no game inside.
 
-**After publishing**, enable squadron inside the app with one line —
-set `game_url` in `android/app/res/values/strings.xml` to your published
-game URL, then rebuild the APK. The app then loads the live game, so
-online rooms work exactly as on the website.
+**Squadron inside the app:** `game_url` in
+`android/app/res/values/strings.xml` holds the published game URL. The
+app still starts on the bundled game (solo, offline); tapping CREATE
+ROOM / JOIN opens the published game inside the app with a
+`#create` / `#join=CODE` hash, which auto-creates/joins on the real
+room server — the same rooms as the web link. Offline, squadron shows
+a short "needs internet" page with a solo fallback. If the game is
+republished at a new URL, update `game_url` (and `ONLINE_GAME_URL` in
+`src/App.tsx`) and rebuild.
 
 ## Notes
 

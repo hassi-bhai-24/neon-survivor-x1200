@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tailwindcss-safe-area";
 
 @theme {
   --text-xs: 12px;
@@ -21,10 +22,6 @@
   --text-5xl--line-height: 52px;
   --font-display: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 }
-
-/* Safe-area helpers (standalone build; no plugin needed). */
-.pb-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
-.pt-safe { padding-top: env(safe-area-inset-top, 0px); }
 
 /* Neon Survivor X1200 — approved v1 UI direction:
    dark navy, one cyan accent, gold only for rewards, red only for
@@ -61,6 +58,10 @@ html {
   background: var(--bg);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  width: 100%;
+  max-width: 100%;
+  /* clip (not hidden) so the sticky top bar keeps sticking */
+  overflow-x: clip;
 }
 
 body {
@@ -68,7 +69,9 @@ body {
   color: var(--text);
   font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   overscroll-behavior: none;
-  overflow-x: hidden;
+  overflow-x: clip;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   -webkit-tap-highlight-color: transparent;
 }
@@ -131,7 +134,8 @@ body {
   padding: 7px 14px;
   font-size: 13px;
   font-weight: 700;
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .btn-primary {
@@ -182,6 +186,8 @@ body {
 .btn-ghost:active { transform: scale(0.98); }
 
 .input-dark {
+  max-width: 100%;
+  min-width: 0;
   background: #08101d;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -209,8 +215,14 @@ body {
   padding-right: max(0.75rem, env(safe-area-inset-right));
 }
 .safe-x-lg {
-  padding-left: max(1rem, env(safe-area-inset-left));
-  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+@media (min-width: 640px) {
+  .safe-x-lg {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
 }
 
 @layer base {
@@ -255,4 +267,31 @@ canvas.game-canvas {
   .btn-primary:active, .btn-dark:active, .btn-gold:active, .btn-ghost:active {
     transform: none;
   }
+}
+
+/* Device-adaptive guards: nothing may size the page wider than the
+   viewport — grids/flex children shrink, media and controls cap at
+   their container, long words wrap instead of clipping. */
+*, *::before, *::after { box-sizing: border-box; }
+.hatch-space-root, [data-generated-space-root] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+}
+img, svg, canvas, video { max-width: 100%; }
+button, input, select, textarea { max-width: 100%; min-width: 0; }
+button { overflow-wrap: break-word; }
+.panel, .panel-soft, .hud-panel { max-width: 100%; min-width: 0; }
+
+@media (max-width: 480px) {
+  .pill { padding: 6px 8px; font-size: 12.5px; }
+  .btn-primary, .btn-dark, .btn-gold { min-height: 48px; }
+}
+
+/* Short landscape phones: slim the sticky thumb bar so it covers
+   as little of the menu as possible. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .sticky-play > div { padding-top: 0.375rem; padding-bottom: 0.375rem; }
+  .sticky-play button { min-height: 44px; padding-top: 0.5rem; padding-bottom: 0.5rem; }
 }

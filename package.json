@@ -4,13 +4,14 @@
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },
-  "description": "Neon Survivor X1200 \u2014 arena survival game. Endless, 120 Story missions, 313 Contract Ops. Solo or 4-player squadron.",
+  "description": "Neon Survivor X1200 — arena survival game. Endless, 120 Story missions, 313 Contract Ops. Solo or 4-player squadron.",
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.13",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.0.0",
     "tailwindcss": "^4.1.13",
+    "tailwindcss-safe-area": "^1.3.0",
     "typescript": "^5.6.3",
     "vite": "^7.0.0"
   },

@@ -95,7 +95,8 @@ export function initPwa(): void {
 
   // Manifest: prefer the real static file (standalone build); if the page
   // has no manifest link yet (Muse shell), inject an equivalent one.
-  if (!document.querySelector('link[rel="manifest"]')) {
+  const standaloneBuild = document.querySelector('link[rel="manifest"]') !== null;
+  if (!standaloneBuild) {
     const manifest = {
       name: "Neon Survivor X1200",
       short_name: "Neon Survivor",
@@ -116,15 +117,16 @@ export function initPwa(): void {
     addLink("manifest", URL.createObjectURL(blob));
   }
 
-  // Offline shell: register the standalone build's service worker when it
-  // exists at the site root. Two places must NOT register one:
-  //  - the Muse shell (no sw.js at its root; a stale worker could serve
-  //    a dead cached page), and
-  //  - the Android APK bundle (served locally under
-  //    appassets.androidplatform.net — files are already on-device, and a
-  //    service worker's fetches bypass the WebView asset loader).
+  // Offline shell: only the standalone build (real manifest + sw.js at
+  // the site root) registers a service worker. Inside the Muse shell
+  // there is no sw.js to register, and a stale worker from an earlier
+  // build could serve a dead cached page — so unregister any worker
+  // scoped to this page's path instead of registering a new one.
+  // The Android APK bundle is served locally under
+  // appassets.androidplatform.net — files are already on-device and a
+  // service worker's fetches would bypass the WebView asset loader, so
+  // never register one there either.
   const inAndroidBundle = window.location.hostname === "appassets.androidplatform.net";
-  const standaloneBuild = document.querySelector('link[rel="manifest"]') !== null;
   if ("serviceWorker" in navigator && window.isSecureContext) {
     if (standaloneBuild && !inAndroidBundle) {
       navigator.serviceWorker.register("sw.js").catch(() => undefined);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import {
-  Sim, drawGame, simToView, parseSnapshot, WORLD,
+  Sim, UPGRADE_DEFS, drawGame, simToView, parseSnapshot, WORLD,
   type Input, type PlayerInit, type SnapshotData, type View, type ViewPlayer,
 } from "./engine";
 import { NEONS, WEAPONS, biomeFor, briefingFor, debriefFor, rankFor, type Mode, type Save } from "./gameData";
@@ -58,12 +58,12 @@ interface Hud {
   banner: string;
   state: string;
   curStage: number;
-  pending: number;
-  upgradeForNext: boolean;
+  upgradePrice: number;
+  upgradesBought: number;
+  upgradeCounts: Record<string, number>;
   threatLabel: string;
   threatMul: number;
   comms: string;
-  choices: { id: string; name: string; desc: string; rarity: string }[];
   squad: { id: string; name: string; color: string; hpFrac: number; alive: boolean }[];
 }
 
@@ -133,14 +133,20 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
         simRef.current.startMission();
         setHud(hudFromSim(simRef.current));
       } else if (kind !== "guest" && k === "u") {
-        // Open waiting upgrades only when the player asks.
-        simRef.current?.openUpgrade();
-        if (simRef.current) setHud(hudFromSim(simRef.current));
+        // Upgrade shop: open/close any time, buy with score.
+        const sim = simRef.current;
+        if (sim) {
+          if (sim.state === "upgrade") sim.closeUpgrade();
+          else { pausedRef.current = false; setPaused(false); sim.openUpgrade(); }
+          setHud(hudFromSim(sim));
+        }
       } else if (k === "p" || k === "escape") {
         if (kind !== "guest") {
-          if (k === "escape" && simRef.current?.state === "upgrade") {
-            simRef.current.closeUpgrade();
-            setHud(hudFromSim(simRef.current));
+          if (simRef.current?.state === "upgrade") {
+            if (k === "escape") {
+              simRef.current.closeUpgrade();
+              setHud(hudFromSim(simRef.current));
+            }
           } else {
             togglePause();
           }
@@ -177,6 +183,14 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind]);
+
+  function openShop() {
+    sfx("click");
+    pausedRef.current = false;
+    setPaused(false);
+    simRef.current?.openUpgrade();
+    if (simRef.current) setHud(hudFromSim(simRef.current));
+  }
 
   function togglePause() {
     pausedRef.current = !pausedRef.current;
@@ -388,9 +402,10 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
           kind, mode, stage: sim?.stage ?? snap?.stage ?? stage,
           state: sim?.state ?? snap?.state ?? "connecting",
           level: sim?.level ?? snap?.level ?? 1,
-          pendingUpgrades: sim?.pendingUpgrades ?? snap?.pending ?? 0,
-          upgradeForNext: sim?.upgradeForNext ?? snap?.upgradeForNext ?? false,
-          choices: (sim?.choices ?? snap?.choices ?? []).map((c) => c.id),
+          upgradePrice: sim?.upgradePrice() ?? snap?.upgradePrice ?? 1000,
+          upgradesBought: sim?.upgradesBought ?? snap?.upgradesBought ?? 0,
+          upgradeCounts: sim?.upgradeCounts ?? snap?.upgradeCounts ?? {},
+          up: sim ? { ...sim.up } : null,
           time: sim?.time ?? snap?.t ?? 0,
           enemies: view?.enemies.length ?? 0,
           bullets: view?.bullets.length ?? 0,
@@ -418,18 +433,14 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
 
   function maybeEnd(state: string, score: number, kills: number, gold: number, time: number, endStage: number) {
     if (state === "playing" || state === "briefing") endedRef.current = false;
-    // "upgrade" with upgradeForNext means the mission/level is already
-    // complete — record it now, while the between-levels choices show.
-    const finished =
-      state === "won" || state === "lost" ||
-      (state === "upgrade" && (simRef.current?.upgradeForNext || snapRef.current?.upgradeForNext));
+    const finished = state === "won" || state === "lost";
     if (finished && !endedRef.current) {
       endedRef.current = true;
       const prev = recordedRef.current;
       recordedRef.current = { score, kills, gold, time };
       onRunEnd({
         won: state !== "lost",
-        score: score - prev.score,
+        score: Math.max(0, score - prev.score),
         kills: kills - prev.kills,
         gold: gold - prev.gold,
         time: time - prev.time,
@@ -445,7 +456,7 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
       kills: sim.quota > 0 ? sim.stageKills : sim.kills, quota: sim.quota, gold: sim.goldEarned, time: sim.time,
       level: sim.level, xpFrac: Math.min(1, sim.xp / sim.xpNext),
       banner: sim.bannerT > 0 ? sim.banner : "", state: sim.state, curStage: sim.stage,
-      pending: sim.pendingUpgrades, upgradeForNext: sim.upgradeForNext, choices: sim.choices,
+      upgradePrice: sim.upgradePrice(), upgradesBought: sim.upgradesBought, upgradeCounts: { ...sim.upgradeCounts },
       threatLabel: sim.threat.label, threatMul: sim.threat.mul, comms: sim.commsT > 0 ? sim.comms : "",
       squad: sim.players.map((p) => ({ id: p.id, name: p.name, color: p.color, hpFrac: Math.max(0, p.hp / p.maxHp), alive: p.alive })),
     };
@@ -457,7 +468,7 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
       score: snap.score, kills: snap.quota > 0 ? (snap.stageKills ?? snap.kills) : snap.kills, quota: snap.quota, gold: snap.gold,
       time: snap.t, level: snap.level, xpFrac: Math.min(1, snap.xp / Math.max(1, snap.xpNext)),
       banner: snap.banner, state: snap.state, curStage: snap.stage ?? stage,
-      pending: snap.pending ?? 0, upgradeForNext: snap.upgradeForNext ?? false, choices: snap.choices,
+      upgradePrice: snap.upgradePrice ?? 1000, upgradesBought: snap.upgradesBought ?? 0, upgradeCounts: snap.upgradeCounts ?? {},
       threatLabel: snap.threatLabel ?? "AUTO", threatMul: snap.threatMul ?? 1, comms: snap.comms ?? "",
       squad: snap.players.map((row) => {
         const m = meta.find((x) => x.playerId === row[0]);
@@ -632,7 +643,7 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
                 {(hud?.score ?? 0).toLocaleString()}
               </div>
               <div className="text-xs font-extrabold text-[var(--gold)] min-[720px]:text-[13px]">
-                ● {hud?.gold ?? 0}
+                ● {(hud?.gold ?? 0).toLocaleString()}
                 <span className="hidden font-bold text-[var(--dim)] min-[420px]:inline"> · {fmtTime(hud?.time ?? 0)} · ☠ {hud?.kills ?? 0}</span>
               </div>
             </div>
@@ -673,7 +684,7 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
         )}
       </div>
 
-      {/* Bottom bar — weapon slots left, Upgrade Ready centre,
+      {/* Bottom bar — weapon slots left, UPGRADES centre,
           pause circle right. Pointer-events pass through to the
           arena except on the real buttons. */}
       <div className="safe-x pointer-events-none absolute inset-x-0 bottom-0 z-10 pb-safe">
@@ -696,24 +707,19 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
           </div>
 
           <div className="flex min-w-0 flex-1 flex-col items-center justify-end">
-            {state === "playing" && hud && hud.pending > 0 && !paused ? (
+            {state === "playing" && hud && !paused ? (
               kind === "guest" ? (
                 <div className="hud-panel px-4 py-3 text-center text-sm font-extrabold text-[var(--gold)]">
-                  ⬆ {hud.pending} UPGRADE{hud.pending > 1 ? "S" : ""} READY — host chooses
+                  ⬆ UPGRADES {hud.upgradePrice.toLocaleString()} SCORE — host buys
                 </div>
               ) : (
                 <button
                   type="button"
-                  aria-label={`Open ${hud.pending} waiting upgrade${hud.pending > 1 ? "s" : ""}`}
+                  aria-label={`Open upgrades, next costs ${hud.upgradePrice} score, you have ${hud.score} score`}
                   className="btn-gold pointer-events-auto max-w-full px-4 py-3.5 text-sm sm:px-6 sm:text-base"
-                  onClick={() => {
-                    sfx("click");
-                    simRef.current?.openUpgrade();
-                    if (simRef.current) setHud(hudFromSim(simRef.current));
-                  }}
+                  onClick={openShop}
                 >
-                  ⬆ UPGRADE READY{hud.pending > 1 ? ` ×${hud.pending}` : ""}
-                  <span className="hidden min-[560px]:inline"> — TAP WHEN READY</span>
+                  ⬆ UPGRADES · {hud.upgradePrice.toLocaleString()} SCORE
                 </button>
               )
             ) : (
@@ -747,7 +753,7 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
       {/* Pre-launch: short command only — no big explanations. */}
       {state === "briefing" && briefing && hud && (
         <div className="safe-x absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-[#070b14]/90 py-3 pt-safe pb-safe sm:py-6">
-          <div className="mx-auto flex min-h-full w-full max-w-xl flex-col justify-center py-3">
+          <div className="mx-auto flex min-h-full w-full min-w-0 max-w-xl flex-col justify-center py-3">
             <article
               className="panel p-5 sm:p-7"
               style={{ borderRadius: 20 }}
@@ -763,7 +769,7 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
                 <span className="pill text-white">Destroy {hud.quota.toLocaleString()}</span>
                 <span className="pill text-[var(--dim)]">{biomeFor(mode, curStage).name}</span>
                 <span className="pill text-[var(--gold)]">
-                  Gold +{Math.round((40 + curStage * 4) * (mode === "contract" ? hud.threatMul : 1))}
+                  Gold +{Math.round((200 + curStage * 20) * (mode === "contract" ? hud.threatMul : 1)).toLocaleString()}
                 </span>
                 {mode === "contract" && (
                   <span className="pill text-[var(--danger)]">Threat {hud.threatLabel} ×{hud.threatMul.toFixed(2)}</span>
@@ -787,6 +793,16 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
                   ▶ {mode === "story" ? `LAUNCH MISSION ${curStage}` : `START · THREAT ${hud.threatLabel}`}
                 </button>
               )}
+              {kind !== "guest" && (
+                <button
+                  type="button"
+                  aria-label={`Open upgrades, next costs ${hud.upgradePrice} score, you have ${hud.score} score`}
+                  className="btn-gold mt-3 w-full px-5 py-3"
+                  onClick={openShop}
+                >
+                  ⬆ UPGRADES · {hud.upgradePrice.toLocaleString()} SCORE
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-ghost mt-3 w-full px-5 py-3"
@@ -799,70 +815,79 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
         </div>
       )}
 
-      {/* Upgrade choice — opened by the player mid-run, or popped
-          automatically between missions/levels. */}
+      {/* Upgrade shop — buy any kind with score, any time.
+          Never offered free; first buy 1,000, +1,000 each buy. */}
       {state === "upgrade" && hud && (
-        <div className="safe-x absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-[#070b14]/85 pt-safe pb-safe">
-          <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center py-6">
+        <div className="safe-x absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-[#070b14]/90 pt-safe pb-safe">
+          <div className="mx-auto flex min-h-full w-full min-w-0 max-w-3xl flex-col justify-center py-5">
             <h2 className="text-center text-[clamp(1.5rem,6vmin,2rem)] font-black tracking-wide text-white">
-              {hud.upgradeForNext
-                ? mode === "story"
-                  ? `MISSION ${curStage} COMPLETE`
-                  : `LEVEL ${curStage} COMPLETE`
-                : `LEVEL ${hud.level} — CHOOSE UPGRADE`}
+              ⬆ UPGRADES
             </h2>
-            <p className="mt-1 text-center text-sm text-[var(--dim)]">
-              {hud.upgradeForNext
-                ? `Upgrade for the next ${mode === "story" ? "mission" : "level"}${hud.pending > 1 ? ` — ${hud.pending} upgrades waiting` : ""}`
-                : hud.pending > 1
-                  ? `${hud.pending} upgrades waiting — pick one, then the next`
-                  : "Pick one — or keep playing and choose later"}
+            <p className="mt-1 text-center text-sm font-bold text-[var(--dim)]">
+              Score <span className="text-white">{hud.score.toLocaleString()}</span>
+              {" · "}Next upgrade{" "}
+              <span className="text-[var(--gold)]">{hud.upgradePrice.toLocaleString()} score</span>
             </p>
             {kind === "guest" ? (
-              <p className="mt-4 text-center text-[var(--dim)]">Host is choosing the squad upgrade…</p>
+              <p className="mt-4 text-center text-[var(--dim)]">Host is buying squad upgrades…</p>
             ) : (
-              <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                {hud.choices.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    aria-label={`Choose upgrade ${c.name}`}
-                    className="panel min-h-[132px] p-5 text-left"
-                    style={{
-                      borderColor:
-                        c.rarity === "legendary" ? "#fbbf24" : c.rarity === "rare" ? "#22d3ee" : c.rarity === "epic" ? "#e8eef7" : undefined,
-                    }}
-                    onClick={() => {
-                      sfx("buy");
-                      simRef.current?.chooseUpgrade(c.id);
-                      if (simRef.current) setHud(hudFromSim(simRef.current));
-                    }}
-                  >
-                    <div
-                      className="text-[10px] font-extrabold uppercase tracking-[0.22em]"
+              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 [&>*]:min-w-0">
+                {UPGRADE_DEFS.map((c) => {
+                  const owned = hud.upgradeCounts[c.id] ?? 0;
+                  const afford = hud.score >= hud.upgradePrice;
+                  const need = hud.upgradePrice - hud.score;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      disabled={!afford}
+                      aria-label={
+                        afford
+                          ? `Buy upgrade ${c.name} for ${hud.upgradePrice} score`
+                          : `${c.name} costs ${hud.upgradePrice} score, need ${need} more score`
+                      }
+                      className="panel min-w-0 p-3.5 text-left disabled:opacity-55 sm:p-4"
                       style={{
-                        color: c.rarity === "legendary" ? "#fbbf24" : c.rarity === "rare" ? "#22d3ee" : c.rarity === "epic" ? "#e8eef7" : "#8fa5bd",
+                        borderColor:
+                          c.rarity === "legendary" ? "#fbbf24" : c.rarity === "rare" ? "#22d3ee" : c.rarity === "epic" ? "#e8eef7" : undefined,
+                      }}
+                      onClick={() => {
+                        const sim = simRef.current;
+                        if (sim?.buyUpgrade(c.id)) sfx("buy");
+                        if (sim) setHud(hudFromSim(sim));
                       }}
                     >
-                      {c.rarity}
-                    </div>
-                    <div className="mt-1.5 text-base font-black text-white">{c.name}</div>
-                    <div className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{c.desc}</div>
-                  </button>
-                ))}
+                      <div
+                        className="text-[10px] font-extrabold uppercase tracking-[0.22em]"
+                        style={{
+                          color: c.rarity === "legendary" ? "#fbbf24" : c.rarity === "rare" ? "#22d3ee" : c.rarity === "epic" ? "#e8eef7" : "#8fa5bd",
+                        }}
+                      >
+                        {c.rarity}{owned > 0 ? ` · Lv ${owned}` : ""}
+                      </div>
+                      <div className="mt-1 text-[15px] font-black leading-tight text-white">{c.name}</div>
+                      <div className="mt-0.5 text-[13px] leading-snug text-[var(--dim)]">{c.desc}</div>
+                      <div className={`mt-2 text-[13px] font-black ${afford ? "text-[var(--gold)]" : "text-[var(--danger)]"}`}>
+                        {afford
+                          ? `BUY · ${hud.upgradePrice.toLocaleString()} SCORE`
+                          : `Need ${need.toLocaleString()} more score`}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
             {kind !== "guest" && (
               <button
                 type="button"
-                className="btn-ghost mx-auto mt-5 px-6 py-3"
+                className="btn-primary mx-auto mt-5 px-8 py-3.5 text-base"
                 onClick={() => {
                   sfx("click");
                   simRef.current?.closeUpgrade();
                   if (simRef.current) setHud(hudFromSim(simRef.current));
                 }}
               >
-                {hud.upgradeForNext ? "Skip for now — keep upgrades waiting" : "Later — keep playing"}
+                ← BACK
               </button>
             )}
           </div>
@@ -872,7 +897,7 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
       {/* Pause */}
       {paused && !ended && kind !== "guest" && (
         <div className="safe-x absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-[#070b14]/85 pt-safe pb-safe">
-          <div className="mx-auto flex min-h-full w-full max-w-sm flex-col justify-center py-6">
+          <div className="mx-auto flex min-h-full w-full min-w-0 max-w-sm flex-col justify-center py-6">
             <div className="panel p-6 text-center" style={{ borderRadius: 20 }}>
               <h2 className="text-3xl font-black tracking-wide text-white">PAUSED</h2>
               <button
@@ -882,6 +907,16 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
               >
                 ▶ RESUME
               </button>
+              {hud && (
+                <button
+                  type="button"
+                  aria-label={`Open upgrades, next costs ${hud.upgradePrice} score, you have ${hud.score} score`}
+                  className="btn-gold mt-3 w-full px-5 py-3"
+                  onClick={openShop}
+                >
+                  ⬆ UPGRADES · {hud.upgradePrice.toLocaleString()} SCORE
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-ghost mt-3 w-full px-5 py-3"
@@ -903,7 +938,7 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
       {/* End screen */}
       {ended && hud && (
         <div className="safe-x absolute inset-0 z-20 overflow-y-auto overscroll-contain bg-[#070b14]/85 pt-safe pb-safe">
-          <div className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center py-6">
+          <div className="mx-auto flex min-h-full w-full min-w-0 max-w-md flex-col justify-center py-6">
             <div className="panel p-6 text-center sm:p-8" style={{ borderRadius: 20 }}>
               <h2
                 className="text-[clamp(1.7rem,7vmin,2.2rem)] font-black leading-tight tracking-wide"
@@ -930,14 +965,19 @@ export function GameScreen({ kind, mode, stage, code, localId, token, initialPla
                 <dt className="text-[var(--dim)]">Time</dt>
                 <dd className="text-right font-extrabold text-white">{fmtTime(hud.time)}</dd>
                 <dt className="text-[var(--dim)]">Gold earned</dt>
-                <dd className="text-right font-extrabold text-[var(--gold)]">+{hud.gold}</dd>
+                <dd className="text-right font-extrabold text-[var(--gold)]">+{hud.gold.toLocaleString()}</dd>
                 <dt className="text-[var(--dim)]">Level</dt>
                 <dd className="text-right font-extrabold text-white">{hud.level}</dd>
               </dl>
-              {state === "won" && hud.pending > 0 && (
-                <p className="mt-3 text-sm font-bold text-[var(--gold)]">
-                  ⬆ {hud.pending} upgrade{hud.pending > 1 ? "s" : ""} waiting.
-                </p>
+              {state === "won" && kind !== "guest" && (
+                <button
+                  type="button"
+                  aria-label={`Open upgrades, next costs ${hud.upgradePrice} score, you have ${hud.score} score`}
+                  className="btn-gold mt-4 w-full px-5 py-3"
+                  onClick={openShop}
+                >
+                  ⬆ UPGRADES · {hud.upgradePrice.toLocaleString()} SCORE
+                </button>
               )}
               {state === "won" && mode !== "endless" && curStage < (mode === "story" ? 120 : 313) && kind !== "guest" && (
                 <button

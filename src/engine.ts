@@ -129,6 +129,11 @@ const UPGRADES: (UpgradeChoice & { apply: (s: Sim) => void })[] = [
   { id: "nova-core", name: "Nova Core", desc: "+2 projectiles, +15% damage", rarity: "legendary", apply: (s) => { s.up.shots += 2; s.up.dmg *= 1.15; } },
 ];
 
+/** Every upgrade kind, buyable with score at any time (see Sim.buyUpgrade). */
+export const UPGRADE_DEFS: UpgradeChoice[] = UPGRADES.map((u) => ({
+  id: u.id, name: u.name, desc: u.desc, rarity: u.rarity,
+}));
+
 // hp = hits needed (x). One hit kills any normal enemy, forever —
 // difficulty raises numbers/speed, never normal-enemy toughness.
 // Big tiers: brute 10x, elite 25x, elite brute 40x, boss 70x -> 101x max.
@@ -165,13 +170,12 @@ export class Sim {
   xp = 0;
   xpNext = 14;
   state: SimState = "playing";
-  choices: UpgradeChoice[] = [];
-  // Level-ups NEVER interrupt play: they queue here. The player opens
-  // the choice when they want (UPGRADE READY button / U key), and any
-  // still waiting pop up automatically when a mission/level completes,
-  // before the next one starts.
-  pendingUpgrades = 0;
-  upgradeForNext = false; // choice screen is the between-levels pop-up
+  // Upgrades are never offered free: the player buys any kind with
+  // SCORE at any time (UPGRADES button / U key). First purchase costs
+  // 1,000 score; every purchase raises the next price by 1,000.
+  upgradesBought = 0;
+  upgradeCounts: Record<string, number> = {};
+  private shopReturn: SimState = "playing"; // state to resume after the shop
   // Contract Ops threat: rolled fresh every attempt/level, always HIGH
   // or worse, revealed in the pre-launch briefing. Story/endless use a
   // neutral tier and scale by stage/time instead.
@@ -409,17 +413,10 @@ export class Sim {
 
     // Win / lose
     if (this.quota > 0 && this.stageKills >= this.quota) {
-      this.goldEarned += Math.round((40 + this.stage * 4) * (this.mode === "contract" ? this.threat.mul : 1));
+      this.goldEarned += Math.round((200 + this.stage * 20) * (this.mode === "contract" ? this.threat.mul : 1));
       this.onEvent?.("won");
-      if (this.pendingUpgrades > 0) {
-        // Between levels: pop the waiting upgrades now, so the player
-        // picks them for the next mission/level before it starts.
-        if (this.choices.length === 0) this.rollChoices();
-        this.upgradeForNext = true;
-        this.state = "upgrade";
-      } else {
-        this.state = "won";
-      }
+      // No free upgrade pop between missions — buy with score anytime.
+      this.state = "won";
     } else if (this.players.every((p) => !p.alive)) {
       this.state = "lost";
       this.onEvent?.("lost");
@@ -821,18 +818,18 @@ export class Sim {
     this.stageKills++;
     const payoutMul = this.mode === "contract" ? this.threat.mul : 1;
     this.score += Math.round(e.score * (1 + (payoutMul - 1) * 0.5));
-    const gold = Math.round((e.type === "boss" ? 250 : e.elite ? 45 : Math.random() < 0.4 ? 1 : 0) * payoutMul);
+    const gold = Math.round((e.type === "boss" ? 1250 : e.elite ? 225 : Math.random() < 0.4 ? 5 : 0) * payoutMul);
     this.goldEarned += gold;
     this.burst(e.x, e.y, ENEMY_STATS[e.type].color, e.type === "boss" ? 70 : e.elite ? 34 : 13);
     if (e.type === "boss") {
       this.banner = "CAPITAL DESTROYED";
       this.bannerT = 2.4;
       this.shake = 10;
-      for (let i = 0; i < 8; i++) this.dropPickup(e.x, e.y, "gold", 12);
+      for (let i = 0; i < 8; i++) this.dropPickup(e.x, e.y, "gold", 60);
       this.dropPickup(e.x, e.y, "heal", 40);
     } else {
       this.dropPickup(e.x, e.y, "xp", e.elite ? 6 : e.type === "brute" ? 3 : 1);
-      if (Math.random() < 0.1) this.dropPickup(e.x, e.y, "gold", 3);
+      if (Math.random() < 0.1) this.dropPickup(e.x, e.y, "gold", 15);
       if (Math.random() < 0.012) this.dropPickup(e.x, e.y, "heal", 30);
     }
     this.onEvent?.("kill");
@@ -881,69 +878,57 @@ export class Sim {
 
   private gainXp(v: number) {
     this.xp += v;
-    // Queue level-ups without pausing or popping anything over the
-    // action. A small banner + the UPGRADE READY button tell the
-    // player; they choose when it suits them, or the choices pop up
-    // between missions/levels.
+    // Level-ups never pop a free offer. Upgrades cost score and are
+    // bought whenever the player wants (UPGRADES button / U key).
     let leveled = false;
     while (this.xp >= this.xpNext) {
       this.xp -= this.xpNext;
       this.level++;
       this.xpNext = Math.round(14 + this.level * 7);
-      this.pendingUpgrades++;
       leveled = true;
     }
     if (leveled) {
-      if (this.choices.length === 0) this.rollChoices();
-      this.banner = `LEVEL ${this.level} — UPGRADE READY`;
+      this.banner = `LEVEL ${this.level}`;
       this.bannerT = 2;
       this.onEvent?.("levelup");
     }
   }
 
-  private rollChoices() {
-    const pool = [...UPGRADES];
-    const picks: UpgradeChoice[] = [];
-    for (let i = 0; i < 3 && pool.length; i++) {
-      // Weighted rarity: mostly common, sometimes epic/legendary.
-      const roll = Math.random();
-      const want = roll < 0.06 ? "legendary" : roll < 0.2 ? "epic" : roll < 0.45 ? "rare" : "common";
-      let idx = pool.findIndex((u) => u.rarity === want);
-      if (idx < 0) idx = Math.floor(Math.random() * pool.length);
-      const [u] = pool.splice(idx, 1);
-      if (u) picks.push({ id: u.id, name: u.name, desc: u.desc, rarity: u.rarity });
-    }
-    this.choices = picks;
+  /** Score price of the next upgrade: starts at 1,000, +1,000 per buy. */
+  upgradePrice(): number {
+    return 1000 * (1 + this.upgradesBought);
   }
 
-  /** Player asked to upgrade now (button / U key): pause and show choices. */
+  /** Open the upgrade shop — any time: mid-run, briefing, or won. */
   openUpgrade() {
-    if (this.state !== "playing" || this.pendingUpgrades <= 0) return;
-    if (this.choices.length === 0) this.rollChoices();
-    this.upgradeForNext = false;
+    if (this.state === "upgrade" || this.state === "lost") return;
+    this.shopReturn = this.state;
     this.state = "upgrade";
   }
 
-  /** "Later" / "Skip for now": choices stay queued, nothing is lost. */
+  /** Close the shop and resume exactly where the player left off. */
   closeUpgrade() {
     if (this.state !== "upgrade") return;
-    this.state = this.upgradeForNext ? "won" : "playing";
-    this.upgradeForNext = false;
+    this.state = this.shopReturn;
   }
 
-  chooseUpgrade(id: string) {
-    if (this.state !== "upgrade") return;
+  /**
+   * Buy one upgrade with score. Deducts the exact price, applies the
+   * effect at once, and raises the next price. Stays in the shop so
+   * the player can buy more. Returns false when score is short.
+   */
+  buyUpgrade(id: string): boolean {
+    if (this.state !== "upgrade") return false;
     const u = UPGRADES.find((x) => x.id === id);
-    if (u) u.apply(this);
-    this.pendingUpgrades = Math.max(0, this.pendingUpgrades - 1);
-    if (this.pendingUpgrades > 0) {
-      // More waiting: roll the next set, stay on the choice screen.
-      this.rollChoices();
-      return;
-    }
-    this.choices = [];
-    this.state = this.upgradeForNext ? "won" : "playing";
-    this.upgradeForNext = false;
+    if (!u) return false;
+    const price = this.upgradePrice();
+    if (this.score < price) return false;
+    this.score -= price;
+    u.apply(this);
+    this.upgradesBought++;
+    this.upgradeCounts[id] = (this.upgradeCounts[id] ?? 0) + 1;
+    this.onEvent?.("buy");
+    return true;
   }
 
   /**
@@ -1003,11 +988,11 @@ export class Sim {
       score: this.score, kills: this.kills, stageKills: this.stageKills, quota: this.quota,
       gold: this.goldEarned, level: this.level,
       xp: this.xp, xpNext: this.xpNext,
-      pending: this.pendingUpgrades, upgradeForNext: this.upgradeForNext,
+      upgradePrice: this.upgradePrice(), upgradesBought: this.upgradesBought,
+      upgradeCounts: this.upgradeCounts,
       threatLabel: this.threat.label, threatMul: this.threat.mul,
       comms: this.commsT > 0 ? this.comms : "",
       banner: this.bannerT > 0 ? this.banner : "",
-      choices: this.choices,
       players: this.players.map((p) => [p.id, r(p.x), r(p.y), Math.round(p.angle * 100) / 100, r(p.hp), r(p.maxHp), p.alive ? 1 : 0, r(p.respawnT)]),
       enemies: this.enemies.slice(0, 110).map((e) => [r(e.x), r(e.y), r(e.vx), r(e.vy), e.type, Math.round((e.hp / e.maxHp) * 100) / 100, e.elite ? 1 : 0, r(e.r), Math.ceil(e.hp), e.maxHp]),
       bullets: this.bullets.slice(0, 160).map((b) => [r(b.x), r(b.y), r(b.vx), r(b.vy), b.color, b.r]),
@@ -1030,13 +1015,13 @@ export interface SnapshotData {
   level: number;
   xp: number;
   xpNext: number;
-  pending?: number;
-  upgradeForNext?: boolean;
+  upgradePrice?: number;
+  upgradesBought?: number;
+  upgradeCounts?: Record<string, number>;
   threatLabel?: string;
   threatMul?: number;
   comms?: string;
   banner: string;
-  choices: UpgradeChoice[];
   players: [string, number, number, number, number, number, number, number][];
   enemies: [number, number, number, number, EnemyType, number, number, number, number, number][];
   bullets: [number, number, number, number, string, number][];

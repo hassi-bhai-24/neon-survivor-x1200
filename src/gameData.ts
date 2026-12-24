@@ -20,9 +20,9 @@ export interface NeonDef {
 
 export const NEONS: NeonDef[] = [
   { id: "striker", name: "Striker", desc: "Balanced arrow fighter. Fires 2 at a time — front and back.", price: 0, hp: 100, speed: 275, dmgMul: 1, rateMul: 1, regen: 0, volley: 2 },
-  { id: "vanguard", name: "Vanguard", desc: "Twin-pod dreadnought. Huge hull, fires 4 at a time.", price: 600, hp: 190, speed: 215, dmgMul: 1.25, rateMul: 0.9, regen: 0.4, volley: 4 },
-  { id: "engineer", name: "Engineer", desc: "Ring-forge repair craft. Regenerates, fires 7 at a time.", price: 750, hp: 120, speed: 245, dmgMul: 0.9, rateMul: 1.3, regen: 1.6, volley: 7 },
-  { id: "phantom", name: "Phantom", desc: "Blade-wing interceptor. Blinding speed, fires 12 at a time.", price: 900, hp: 80, speed: 335, dmgMul: 1.15, rateMul: 1.15, regen: 0, volley: 12 },
+  { id: "vanguard", name: "Vanguard", desc: "Twin-pod dreadnought. Huge hull, fires 4 at a time.", price: 20000, hp: 190, speed: 215, dmgMul: 1.25, rateMul: 0.9, regen: 0.4, volley: 4 },
+  { id: "engineer", name: "Engineer", desc: "Ring-forge repair craft. Regenerates, fires 7 at a time.", price: 50000, hp: 120, speed: 245, dmgMul: 0.9, rateMul: 1.3, regen: 1.6, volley: 7 },
+  { id: "phantom", name: "Phantom", desc: "Blade-wing interceptor. Blinding speed, fires 12 at a time.", price: 100000, hp: 80, speed: 335, dmgMul: 1.15, rateMul: 1.15, regen: 0, volley: 12 },
 ];
 
 export interface WeaponDef {
@@ -58,21 +58,21 @@ const W = (w: Partial<WeaponDef> & Pick<WeaponDef, "id" | "name" | "desc" | "pri
 
 export const WEAPONS: WeaponDef[] = [
   W({ id: "cannon", name: "Pulse Cannon", desc: "The trusty starter cannon. Steady and true.", price: 0, color: "#22d3ee" }),
-  W({ id: "twinfang", name: "Twin Fang", desc: "Rapid-fire fangs. Volleys come much faster.", price: 250, count: 2, spread: 0.12, dmg: 10, rate: 4.4, color: "#a78bfa" }),
-  W({ id: "scatter", name: "Scatter Blaster", desc: "Five-pellet shotgun blast up close.", price: 400, count: 5, spread: 0.5, dmg: 11, rate: 2.1, range: 400, color: "#fbbf24" }),
-  W({ id: "orbit", name: "Orbit Blades", desc: "Blades circle your ship, shredding anything close.", price: 500, orbit: 3, dmg: 9, rate: 2.4, color: "#34d399" }),
-  W({ id: "homing", name: "Homing Missiles", desc: "Missiles that hunt their targets down.", price: 650, homing: 0.85, dmg: 18, rate: 1.9, speed: 460, bulletR: 5, splash: 46, color: "#fb7185" }),
-  W({ id: "chain", name: "Chain Lightning", desc: "Lightning that arcs between enemies.", price: 800, chain: 3, dmg: 15, rate: 2.1, speed: 900, color: "#fde047" }),
-  W({ id: "laser", name: "Laser Lance", desc: "Piercing beam bolts that pass through lines.", price: 900, pierce: 6, dmg: 16, rate: 2.6, speed: 980, bulletR: 3, color: "#f472b6" }),
-  W({ id: "nova", name: "Nova Ring", desc: "Your whole volley bursts out as a ring in every direction.", price: 1000, count: 10, spread: 6.29, dmg: 12, rate: 1.9, range: 430, color: "#38bdf8" }),
-  W({ id: "drones", name: "Drone Wing", desc: "Two helper drones fight beside you.", price: 1100, drone: 2, dmg: 10, rate: 2.6, color: "#4ade80" }),
-  W({ id: "frost", name: "Frost Aura", desc: "Freezing field slows everything around you.", price: 1200, aura: 150, slow: 0.45, dmg: 10, rate: 2.8, color: "#7dd3fc" }),
-  W({ id: "railgun", name: "Railgun", desc: "Massive slug. One shot, huge damage, full pierce.", price: 1400, pierce: 99, dmg: 65, rate: 0.85, speed: 1150, bulletR: 6, range: 640, color: "#e879f9" }),
-  W({ id: "boomerang", name: "Void Boomerang", desc: "Blades fly out and carve their way back.", price: 1500, boomerang: true, pierce: 99, dmg: 20, rate: 1.6, count: 2, spread: 0.3, speed: 520, bulletR: 7, color: "#c084fc" }),
-  W({ id: "mortar", name: "Star Mortar", desc: "Lobbed star shells with big splash damage.", price: 1600, splash: 95, dmg: 42, rate: 1.05, speed: 430, bulletR: 8, color: "#fca5a5" }),
-  W({ id: "plasma", name: "Plasma Orbs", desc: "Slow, huge orbs that melt through crowds.", price: 1750, pierce: 4, dmg: 30, rate: 1.4, speed: 340, bulletR: 11, color: "#2dd4bf" }),
-  W({ id: "gravity", name: "Gravity Well", desc: "Singularity rounds drag enemies together.", price: 1900, gravity: 260, pierce: 3, dmg: 14, rate: 1.8, speed: 400, bulletR: 8, color: "#818cf8" }),
-  W({ id: "acid", name: "Acid Sprayer", desc: "Rapid acid stream that slows and burns.", price: 2000, slow: 0.3, dmg: 7, rate: 8, spread: 0.22, speed: 560, range: 420, bulletR: 3.5, color: "#a3e635" }),
+  W({ id: "twinfang", name: "Twin Fang", desc: "Rapid-fire fangs. Volleys come much faster.", price: 3000, count: 2, spread: 0.12, dmg: 10, rate: 4.4, color: "#a78bfa" }),
+  W({ id: "scatter", name: "Scatter Blaster", desc: "Five-pellet shotgun blast up close.", price: 4500, count: 5, spread: 0.5, dmg: 11, rate: 2.1, range: 400, color: "#fbbf24" }),
+  W({ id: "orbit", name: "Orbit Blades", desc: "Blades circle your ship, shredding anything close.", price: 6500, orbit: 3, dmg: 9, rate: 2.4, color: "#34d399" }),
+  W({ id: "homing", name: "Homing Missiles", desc: "Missiles that hunt their targets down.", price: 9000, homing: 0.85, dmg: 18, rate: 1.9, speed: 460, bulletR: 5, splash: 46, color: "#fb7185" }),
+  W({ id: "chain", name: "Chain Lightning", desc: "Lightning that arcs between enemies.", price: 12000, chain: 3, dmg: 15, rate: 2.1, speed: 900, color: "#fde047" }),
+  W({ id: "laser", name: "Laser Lance", desc: "Piercing beam bolts that pass through lines.", price: 16000, pierce: 6, dmg: 16, rate: 2.6, speed: 980, bulletR: 3, color: "#f472b6" }),
+  W({ id: "nova", name: "Nova Ring", desc: "Your whole volley bursts out as a ring in every direction.", price: 21000, count: 10, spread: 6.29, dmg: 12, rate: 1.9, range: 430, color: "#38bdf8" }),
+  W({ id: "drones", name: "Drone Wing", desc: "Two helper drones fight beside you.", price: 27000, drone: 2, dmg: 10, rate: 2.6, color: "#4ade80" }),
+  W({ id: "frost", name: "Frost Aura", desc: "Freezing field slows everything around you.", price: 34000, aura: 150, slow: 0.45, dmg: 10, rate: 2.8, color: "#7dd3fc" }),
+  W({ id: "railgun", name: "Railgun", desc: "Massive slug. One shot, huge damage, full pierce.", price: 43000, pierce: 99, dmg: 65, rate: 0.85, speed: 1150, bulletR: 6, range: 640, color: "#e879f9" }),
+  W({ id: "boomerang", name: "Void Boomerang", desc: "Blades fly out and carve their way back.", price: 53000, boomerang: true, pierce: 99, dmg: 20, rate: 1.6, count: 2, spread: 0.3, speed: 520, bulletR: 7, color: "#c084fc" }),
+  W({ id: "mortar", name: "Star Mortar", desc: "Lobbed star shells with big splash damage.", price: 64000, splash: 95, dmg: 42, rate: 1.05, speed: 430, bulletR: 8, color: "#fca5a5" }),
+  W({ id: "plasma", name: "Plasma Orbs", desc: "Slow, huge orbs that melt through crowds.", price: 76000, pierce: 4, dmg: 30, rate: 1.4, speed: 340, bulletR: 11, color: "#2dd4bf" }),
+  W({ id: "gravity", name: "Gravity Well", desc: "Singularity rounds drag enemies together.", price: 82000, gravity: 260, pierce: 3, dmg: 14, rate: 1.8, speed: 400, bulletR: 8, color: "#818cf8" }),
+  W({ id: "acid", name: "Acid Sprayer", desc: "Rapid acid stream that slows and burns.", price: 90000, slow: 0.3, dmg: 7, rate: 8, spread: 0.22, speed: 560, range: 420, bulletR: 3.5, color: "#a3e635" }),
 ];
 
 export const COLORS = [
@@ -121,11 +121,11 @@ export function quotaFor(mode: Mode, stage: number): number {
 }
 
 export const META_UPGRADES = [
-  { id: "hull", name: "Reinforced Hull", desc: "+15 max HP per level", basePrice: 200, max: 10 },
-  { id: "power", name: "Overcharged Core", desc: "+6% damage per level", basePrice: 250, max: 10 },
-  { id: "thrusters", name: "Ion Thrusters", desc: "+4% speed per level", basePrice: 200, max: 10 },
-  { id: "magnet", name: "Tractor Field", desc: "+25% pickup range per level", basePrice: 150, max: 10 },
-  { id: "greed", name: "Gold Plating", desc: "+8% gold earned per level", basePrice: 300, max: 10 },
+  { id: "hull", name: "Reinforced Hull", desc: "+15 max HP per level", basePrice: 3500, max: 10 },
+  { id: "power", name: "Overcharged Core", desc: "+6% damage per level", basePrice: 4500, max: 10 },
+  { id: "thrusters", name: "Ion Thrusters", desc: "+4% speed per level", basePrice: 3500, max: 10 },
+  { id: "magnet", name: "Tractor Field", desc: "+25% pickup range per level", basePrice: 3000, max: 10 },
+  { id: "greed", name: "Gold Plating", desc: "+8% gold earned per level", basePrice: 6000, max: 10 },
 ] as const;
 
 export type MetaId = (typeof META_UPGRADES)[number]["id"];
@@ -200,7 +200,21 @@ export function loadSave(): Save {
         magnet: Math.floor(num(metaRaw.magnet, 0, 0, 10)),
         greed: Math.floor(num(metaRaw.greed, 0, 0, 10)),
       },
-      runs: Array.isArray(p.runs) ? (p.runs as RunRecord[]).slice(0, 10) : [],
+      runs: Array.isArray(p.runs)
+        ? (p.runs as unknown[])
+            .filter(
+              (r): r is RunRecord =>
+                typeof r === "object" && r !== null &&
+                typeof (r as RunRecord).score === "number" &&
+                typeof (r as RunRecord).kills === "number" &&
+                typeof (r as RunRecord).stage === "number" &&
+                typeof (r as RunRecord).date === "string" &&
+                ((r as RunRecord).mode === "endless" ||
+                  (r as RunRecord).mode === "story" ||
+                  (r as RunRecord).mode === "contract"),
+            )
+            .slice(0, 10)
+        : [],
       music: p.music !== false,
       sfx: p.sfx !== false,
       quality: p.quality === "high" || p.quality === "light" ? p.quality : "auto",
@@ -226,7 +240,7 @@ export const ACHIEVEMENTS = [
   { id: "first-blood", name: "First Blood", desc: "Destroy 100 enemies total", test: (s: Save) => s.totalKills >= 100 },
   { id: "slayer", name: "Void Slayer", desc: "Destroy 5,000 enemies total", test: (s: Save) => s.totalKills >= 5000 },
   { id: "annihilator", name: "Annihilator", desc: "Destroy 50,000 enemies total", test: (s: Save) => s.totalKills >= 50000 },
-  { id: "rich", name: "Gold Baron", desc: "Hold 5,000 gold at once", test: (s: Save) => s.gold >= 5000 },
+  { id: "rich", name: "Gold Baron", desc: "Hold 25,000 gold at once", test: (s: Save) => s.gold >= 25000 },
   { id: "story10", name: "Story Runner", desc: "Reach Story mission 10", test: (s: Save) => s.storyUnlocked >= 10 },
   { id: "story60", name: "Saga Hero", desc: "Reach Story mission 60", test: (s: Save) => s.storyUnlocked >= 60 },
   { id: "contract10", name: "Contract Pro", desc: "Reach Contract level 10", test: (s: Save) => s.contractUnlocked >= 10 },

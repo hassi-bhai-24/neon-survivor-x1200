@@ -21,13 +21,16 @@ room code.
 
 - **Controls:** drag (touch joystick), mouse hold, or WASD / arrow keys.
   No fire button — auto-fire all around you.
-- **Ships (neons):** Striker fires 2 at once (default); Vanguard 4,
-  Engineer 7, Phantom 12 — bought with gold in the Hangar. Pick your
-  neon colour, including a custom colour.
+- **Ships (neons):** Striker fires 2 at once (default, free); Vanguard 4
+  (20,000 gold), Engineer 7 (50,000 gold), Phantom 12 (100,000 gold) —
+  bought with gold in the Hangar. Pick your neon colour, including a
+  custom colour.
 - **Weapons:** 16 to unlock (Pulse Cannon → Gravity Well, Acid Sprayer…).
 - **Enemies:** small hostiles die in 1 hit; Brutes take 10×, Elites 25×
   (elite Brute 40×), Bosses 70×, the biggest 101×.
-- **Upgrades:** level up mid-run and choose; permanent gold-shop upgrades
+- **Upgrades:** no free offers — tap **UPGRADES** any time during a run
+  (or press U) and buy any upgrade with score, starting at 1,000 score
+  and rising by 1,000 per purchase. Permanent gold-shop upgrades
   (hull, power, thrusters, magnet, greed) apply every run.
 - Records, achievements and a hostile codex in-game. Progress saves in
   the browser (`localStorage`).
@@ -55,9 +58,10 @@ the server (see [PUBLISHING.md](PUBLISHING.md)).
 - **PWA:** open the published game, tap **⬇ INSTALL APP** in the menu
   (or browser menu → Install app / Add to Home Screen).
 - **Android APK:** see [`android/`](android/) — WebView app with the game
-  bundled for offline solo play. Set one line (`game_url` in
-  `android/app/res/values/strings.xml`) to your published URL and rebuild
-  to enable squadron inside the app.
+  bundled for offline solo play. Squadron (CREATE ROOM / JOIN) opens the
+  published online game inside the app (`game_url` in
+  `android/app/res/values/strings.xml`), so APK and web-link players land
+  in the same room; squadron needs internet, solo does not.
 
 ## Tech
 
